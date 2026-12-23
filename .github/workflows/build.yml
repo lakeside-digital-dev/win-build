@@ -1,0 +1,46 @@
+name: windows-build
+# Builds, tests and screenshots one app from the private source repo on a Windows runner.
+# Output goes to release ci-<app> in the private repo; nothing is stored here.
+on:
+  workflow_dispatch:
+    inputs:
+      app:
+        description: "apps/<slug>"
+        required: true
+      ref:
+        description: "branch or commit in the source repo"
+        required: true
+        default: main
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: apps/${{ inputs.app }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: lakeside-digital-dev/lakeside-msstore
+          ref: ${{ inputs.ref }}
+          token: ${{ secrets.MSSTORE_TOKEN }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/${{ inputs.app }}/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run dist
+      - run: npm run e2e
+      - name: Publish MSIX and screenshots to release ci-${{ inputs.app }}
+        if: always()
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.MSSTORE_TOKEN }}
+          GH_REPO: lakeside-digital-dev/lakeside-msstore
+        run: |
+          T="ci-${{ inputs.app }}"
+          mkdir -p out && cp dist/*.appx out/app.appx 2>/dev/null || true
+          for f in test-results/shots/*.png; do [ -f "$f" ] && cp "$f" "out/shot-$(basename "$f")"; done
+          gh release view "$T" >/dev/null 2>&1 || gh release create "$T" --prerelease --title "$T" --notes "Latest CI build (not for users)"
+          gh release upload "$T" out/* --clobber
