@@ -1,9 +1,0 @@
-name: probe
-on:
-  workflow_dispatch:
-  push:
-jobs:
-  probe:
-    runs-on: windows-latest
-    steps:
-      - run: node --version
